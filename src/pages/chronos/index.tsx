@@ -1,15 +1,11 @@
 import React, { useContext } from 'react';
 import { useSelector } from '@xstate/react';
 import {
-  Button, Card, Col, Divider, Row, Space, Typography
+  Button, Card, Col, Divider, Row, Space, Steps, Typography
 } from 'antd';
 import GlobalServicesContext from '../../context/GlobalServicesContext';
-import { DownOutlined, RollbackOutlined, UpOutlined } from '@ant-design/icons';
-
-// function formatMilliseconds(milliseconds: number) {
-//   const duration = intervalToDuration({ start: 0, end: milliseconds });
-//   return formatDuration(duration, { format: ['hours', 'minutes', 'seconds'], zero: true });
-// }
+import { DownOutlined, RollbackOutlined, SettingOutlined, UpOutlined } from '@ant-design/icons';
+import RewardConfigurationModal, { RewardConfigurationModalForm, toDayjs } from '../../components/RewardConfigurationModal';
 
 function formatMilliseconds(milliseconds: number) {
   const hours = Math.floor(milliseconds / (1000 * 60 * 60));
@@ -44,8 +40,17 @@ const RewardSystem: React.FC<RewardSystemProps> = (props) => {
   const timerPaused = useSelector(RewardService, (state) => state.matches('timer.paused'));
   const timerRunning = useSelector(RewardService, (state) => state.matches('timer.running'));
 
+  const configurationMode = useSelector(RewardService, (state) => state.matches('configuration'));
+  const linkedSessionId = useSelector(RewardService, ({ context }) => context.linkedSessionId);
+  const savedMilestones = useSelector(RewardService, ({ context }) => context.savedMilestones);
+  const milestonesQueue = useSelector(RewardService, ({ context }) => context.milestonesQueue);
+
+  const sessionsActors = useSelector(service, ({ context }) => context.sessions);
+  const LinkedSessionActor = sessionsActors.find((actor) => actor.id === linkedSessionId);
+
   const handleStartStopwatch = () => {
     RewardService.send({ type: 'START_STOPWATCH' });
+    LinkedSessionActor?.send({ type: 'START_TIMER' });
   }
 
   const handlePauseStopwatch = () => {
@@ -62,6 +67,11 @@ const RewardSystem: React.FC<RewardSystemProps> = (props) => {
 
   return (
     <>
+      <RewardConfigurationModal
+        open={configurationMode}
+        onCancel={() => RewardService.send({ type: 'CLOSE_CONFIGURATION_MODAL' })}
+        onSubmit={({ session: linkedSessionId, milestones }: RewardConfigurationModalForm) => RewardService.send({ type: 'SAVE_CONFIGURATION', linkedSessionId, milestones })}
+      />
       <Space>
         <Typography.Title level={2} style={{ margin: 0 }}>
           {`Reward System (${factor.toFixed(2)})`}
@@ -70,6 +80,11 @@ const RewardSystem: React.FC<RewardSystemProps> = (props) => {
           icon={<RollbackOutlined />}
           disabled={!(stopwatchPaused || timerPaused)}
           onClick={() => RewardService.send({ type: 'RESET_STOPWATCH' })}
+        />
+        <Button
+          icon={<SettingOutlined />}
+          disabled={!stopwatchIdle}
+          onClick={() => RewardService.send({ type: 'OPEN_CONFIGURATION_MODAL' })}
         />
         <Button
           icon={<UpOutlined />}
@@ -101,7 +116,7 @@ const RewardSystem: React.FC<RewardSystemProps> = (props) => {
                 Start Stopwatch
               </Button>
               <Button
-                hidden={stopwatchIdle || stopwatchPaused || timerMode}
+                hidden={stopwatchIdle || stopwatchPaused || timerMode || configurationMode}
                 onClick={handlePauseStopwatch}
               >
                 Pause Stopwatch
@@ -117,13 +132,13 @@ const RewardSystem: React.FC<RewardSystemProps> = (props) => {
             <Col span={24}>
               <Button
                 hidden={timerRunning}
-                disabled={stopwatchIdle || stopwatchRunning}
+                disabled={stopwatchIdle || stopwatchRunning || configurationMode}
                 onClick={handleStartTimer}
               >
                 Start Timer
               </Button>
               <Button
-                hidden={timerPaused || stopwatchMode}
+                hidden={timerPaused || stopwatchMode || configurationMode}
                 onClick={handlePauseTimer}
               >
                 Pause Timer
@@ -131,6 +146,27 @@ const RewardSystem: React.FC<RewardSystemProps> = (props) => {
             </Col>
           </Card>
         </Col>
+        {savedMilestones.length > 0 && (
+          <Col span={12} xs={24} sm={24} md={12} lg={12}>
+            <Card>
+              <Steps
+                direction="vertical"
+                current={
+                  savedMilestones.length > 0 && milestonesQueue.length === 0
+                    ? savedMilestones.length - 1
+                    : savedMilestones.findIndex((milestone) => milestone === milestonesQueue.at(0))
+                }
+                status={savedMilestones.length > 0 && milestonesQueue.length === 0 ? 'finish' : 'process'}
+                items={
+                  savedMilestones.map((milestone, index) => ({
+                    title: `Milestone ${index + 1}`,
+                    description: toDayjs(milestone).format('HH:mm:ss'),
+                  }))
+                }
+              />
+            </Card>
+          </Col>
+        )}
       </Row>
     </>
   );

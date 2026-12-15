@@ -1,0 +1,169 @@
+import React, { useContext, useEffect } from 'react';
+import { Form, Modal, Select, Tooltip, Typography, Space, Button, TimePicker } from 'antd';
+import { InfoCircleOutlined, MinusCircleOutlined, PlusOutlined } from '@ant-design/icons';
+import dayjs, { Dayjs } from 'dayjs';
+import { useSelector } from '@xstate/react';
+import GlobalServicesContext from '../context/GlobalServicesContext';
+
+export const toDayjs = (milliseconds: number): Dayjs => dayjs().startOf('day')
+  .hour(Math.floor(milliseconds / 3600000) % 24)
+  .minute(Math.floor(milliseconds / 60000) % 60)
+  .second(Math.floor(milliseconds / 1000) % 60);
+
+export type RewardConfigurationModalForm = {
+  session: string | undefined
+  milestones: number[]
+}
+
+type RewardConfigurationModalProps = {
+  open: boolean;
+  onSubmit: (values: RewardConfigurationModalForm) => void;
+  onCancel: () => void;
+};
+
+const RewardConfigurationModal: React.FC<RewardConfigurationModalProps> = ({ open, onSubmit, onCancel }) => {
+  const { service } = useContext(GlobalServicesContext);
+
+  const [form] = Form.useForm();
+
+  const SessionCRUDService = useSelector(service, ({ context }) => context.sessionCRUDMachine);
+  const sessions = useSelector(SessionCRUDService, ({ context }) => context.docs);
+
+  const RewardService = useSelector(service, ({ context }) => context.rewardActor);
+  const linkedSessionId = useSelector(RewardService, ({ context }) => context.linkedSessionId);
+
+  const savedMilestones = useSelector(RewardService, ({ context }) => context.savedMilestones);
+  const milestones = Form.useWatch('milestones', form);
+
+  useEffect(() => {
+    if (open) form.setFieldsValue({
+      session: linkedSessionId,
+      milestones: savedMilestones.map(toDayjs),
+    });
+  }, [form, open, linkedSessionId, savedMilestones]);
+
+
+  const handleSubmit = () => {
+    form.validateFields()
+      .then((values) => {
+        form.resetFields();
+        const newMilestones: number[] = (values.milestones ?? [])
+          .filter((milestone: Dayjs) => milestone !== undefined && milestone !== null)
+          .map((milestone: Dayjs) => {
+            return ((milestone.hour() * 60 + milestone.minute()) * 60 + milestone.second()) * 1000;
+          })
+          .sort((a: number, b: number) => a - b);
+
+        form.setFieldsValue({
+          session: values.session,
+          milestones: newMilestones.map((milestone) => toDayjs(milestone))
+        });
+
+        const updatedValues = {
+          ...values,
+          milestones: newMilestones,
+        };
+
+        onSubmit(updatedValues);
+      });
+  };
+
+  const handleCancel = () => {
+    form.resetFields();
+    onCancel();
+  }
+
+  return (
+    <Modal
+      title={'Reward System Configuration'}
+      open={open}
+      onOk={handleSubmit}
+      onCancel={handleCancel}
+      okText="Save"
+    >
+      <Form
+        form={form}
+        layout="vertical"
+        initialValues={{
+          session: linkedSessionId,
+          milestones: savedMilestones.map((milestone) => toDayjs(milestone))
+        }}
+      >
+        <Form.Item
+          name="session"
+          label={(
+            <Space>
+              <Typography.Paragraph style={{ margin: 0 }}>
+                Linked session
+              </Typography.Paragraph>
+              <Tooltip
+                placement='rightTop'
+                arrow={false}
+                trigger={['hover', 'click']}
+                title="When the charge stopwatch starts, the linked session will also start."
+              >
+                <InfoCircleOutlined />
+              </Tooltip>
+            </Space>
+          )}
+        >
+          <Select
+            placeholder="Select a session"
+            allowClear
+            options={sessions.map((session) => ({ value: session._id, label: session.title }))}
+          />
+        </Form.Item>
+        {(milestones === undefined || milestones?.length === 0) && (
+          <>
+            <Typography.Text>
+              Milestones
+            </Typography.Text>
+            <div style={{ height: '8px' }} />
+          </>
+        )}
+        <Form.List
+          name="milestones"
+        >
+          {(fields, { add, remove }, { errors }) => (
+            <>
+              {fields.map((field, index) => (
+                <Form.Item
+                  label={index === 0 ? 'Milestones' : ''}
+                  required={false}
+                  key={field.key}
+                >
+                  <Form.Item
+                    {...field}
+                    validateTrigger={['onChange', 'onBlur']}
+                    noStyle
+                  >
+                    <TimePicker format='HH:mm:ss' />
+                  </Form.Item>
+                  {(
+                    <MinusCircleOutlined
+                      style={{ margin: '0 8px' }}
+                      onClick={() => remove(field.name)}
+                    />
+                  )}
+                </Form.Item>
+              ))}
+              <Form.Item>
+                <Button
+                  type="dashed"
+                  onClick={() => add()}
+                  style={{ width: '60%' }}
+                  icon={<PlusOutlined />}
+                >
+                  Add field
+                </Button>
+                <Form.ErrorList errors={errors} />
+              </Form.Item>
+            </>
+          )}
+        </Form.List>
+      </Form>
+    </Modal >
+  );
+};
+
+export default RewardConfigurationModal;
