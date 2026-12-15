@@ -30,15 +30,18 @@ export type CRUDEvent<T> =
   | BasicCRUDEvent<T>
   | BatchCRUDEvent<T>
 
+type MachineEvent<T> = CRUDEvent<T> | { type: `done.invoke.${string}`; data: unknown };
+const resultData = <T>(event: MachineEvent<T>): unknown =>
+  event.type.startsWith('done.invoke.') && 'data' in event ? event.data : undefined;
+
 type Repo<T> = Repository<T> | RemoteRepository<T>
 
 const _createCRUDMachine = <T extends { _id: string }>(repo: Repo<T>, article: string) => (
   /** @xstate-layout N4IgpgJg5mDOIC5QGMBOBXCA6ANgewEMIBLAOygGII9SwsyA3PAazoAoBbA5ACzLACUuQiXIJGeZAQAuxGgG0ADAF1EoAA55YxWTTUgAHogCMigMwB2LAE5FANkUAWAEwXHADgsBWLwBoQAJ6IZmZ2Nu4hXs7Wjope1hbuAL5J-miYwkRklGCoqHioWOo4MgBmBRxYnNx8tEL4WWISUrqkSqpIIJrarfpGCMaOjtZYg3ZeZo52iRb+QQjOXsZYis7GdtMeTnaeXilpGNjEEDhgFADKAKIAMpcAwgAqAPoAIgDyd-rdOnKkfYguObBMwjCZeCxucaKYxeRx7VIgdJHE5nO4AJUuAEEHpcvlofnpOv0zO5ltYJsYzOZxhZnO4gQg7I5lu53F5qfEXON9ojDvQURQAKoABRe2NxnW+vSJwVJNgpVNC4LpDOsIJWpIsIWmXg2Ox5SP5pwoLxulxxeJ6v3+CBJZIVHNp9MCiGc43CkQi9jMi3cjgNfOOxpFYpxTwAspiAHIATUtBL+MttcvJZkpjpVLoQ7msy0Umuc0SGa0UFgDGSDZ1NtzDkdj8eloGJKYdSqdDLWVmsEUm3jc7jsCWSCMNlYo6Kxtbepob1qTdvlacVNMz8x8jiwrPZSpibqW5eRwdF4oj04lGnxjcMsvtS4zzvm7icGuMtKLLlMZZHgYF1fNl1PGdJUvOcmxvRd0zbVcTEmLB4kUBCLHsNUpm5b8MjQMAZDAcM8AgVEMXFWdCTAhALGMZw4I8PcQRcLU7AZJYvA9UJQlpOIQQPLBMOw3D8PHaM7huQDzy6ECSOvZNb0glcH0Qdkwi3VYvAHOlFGsLj0HUCBeLws4QyI4CrQk-pyMo2F3Bo3d6IZCx3WMJ84gQtZrFc-10OwLSdOkHC9IEqMhOuETiMTUiF1TGTlTksjdRfMy1lcWE7C4-DTh8viqzNC0jITG0zKoyzxlo1xQlVZidh7ZlHHIsxYWMFKwDS3z+LuQThPDM8QptcLW1khkBzgnNXLsEJElsOxnC4njZHIc5cgYYhkDOahaHoUgmFYKouF4fghGm7I5tQBalvEdbJBkX52i6pNTEsGx7CcVwPG8PwsyWRT1kHJCOM8eqPO41AsJmqBDuOs5cnyQpijKCotpqXaAaBg75sWsBTqYFpLpUa7SNursHro56fEYplN3WJCIVCP0fU07SLtmlGlqoGg6AkTbqh2uosC8+mQcZtHmguhRsZyq9+jx+6HEJ3ZXvmCEN2hEIex8EJXFp7zkaO1GKAhgoihKaRylQSoOdqQRubp4HQdR9HztaK7RdAySJfGx7+xe-rCxWSlaPzaZWWHA4MlSsArf55nVrZ9htrNoQQ7DrWTsF+2RYvYzQud8x8alp6ZY7ZwzCwQtPv7bZPHcoPsHjzWwZ1vI9ehw3YdNhHq4ZxOBbOzHhY6NPcpurPJbdonZZMZ8ohLrYpl2FIEVIPT4E6Q1SgIYgcHQQGced8ZKJiUb+0cVWGWMGEsAcUJNm8W7oS4hpRCgLfxapzdSRiDZvFWIZGOsSjSWMNVWROmcFMLilZH4mH-mfKY4IBymHiBEWYb1oRwVqokJ8TJqpwmSv9aazUwDgIQCpDcBcQRjDhAkDYjE7pOFhN2aEdh-6vnVrpfCBCfBhHsMAgcKldQWG7LZBhWASTsmZOSVyaoGpNQymw2KnCPDjDZNMfhWZcybjVD6BwbIKLjSmoDXm1sloEJmHBZwcQISrEmFEaw39f4nwAZ4OkwDsGVwthrduYMCERHcGo0x2wJqalHmRCaoxHIq08LSNwkjQ411Rp4kkPiEKoTpK+QJP8z6shCOSCiA5JgV15JgAhDlj6FxUuI5SgxX58NnkkIAA */
   createMachine({
-    tsTypes: {} as import("./CRUDMachine.typegen").Typegen0,
     schema: {
       context: {} as CRUDContext<T>,
-      events: {} as CRUDEvent<T>,
+      events: {} as MachineEvent<T>,
       services: {} as {
         fetchDocs: { data: T[] },
         createDoc: { data: T | T[] }
@@ -130,24 +133,24 @@ const _createCRUDMachine = <T extends { _id: string }>(repo: Repo<T>, article: s
   }, {
     actions: {
       // loading - fetchDocs
-      saveFetchedDocs: assign((_, event) => ({ docs: event.data, })),
+      saveFetchedDocs: assign((_, event) => ({ docs: resultData(event) as T[] })),
       createDocsMap: assign((context) => ({ docsMap: docsToDocsMap(context.docs), })),
-      sendLoadUpdate: pure((ctx, event) => ctx.firstLoad ? sendParent({ type: 'FROM_CRUD_DOCS_LOADED', article, docs: event.data }) : undefined),
+      sendLoadUpdate: pure((ctx, event) => ctx.firstLoad ? sendParent({ type: 'FROM_CRUD_DOCS_LOADED', article, docs: resultData(event) }) : undefined),
       // markFirstLoad: assign((_) => ({ firstLoad: false })),
       // creatingService - createDoc
-      sendCreateUpdate: sendParent((_, event) => ({ type: 'FROM_CRUD_DOCS_CREATED', article, docs: event.data })),
+      sendCreateUpdate: sendParent((_, event) => ({ type: 'FROM_CRUD_DOCS_CREATED', article, docs: resultData(event) })),
     },
     services: {
-      createDoc: (_, event: CRUDEvent<T>) => {
+      createDoc: (_, event: MachineEvent<T>) => {
         if (event.type === 'CREATE') return repo.insert(event.doc);
         return Promise.resolve([]);
       },
       fetchDocs: () => repo.find({}),
-      updateDoc: (_, event: CRUDEvent<T>) => {
+      updateDoc: (_, event: MachineEvent<T>) => {
         if (event.type === 'UPDATE') return repo.update(event._id ?? '', event.doc);
         return Promise.resolve();
       },
-      deleteDoc: (_, event: CRUDEvent<T>) => {
+      deleteDoc: (_, event: MachineEvent<T>) => {
         if (event.type === 'DELETE') return repo.delete(event._id ?? '');
         return Promise.resolve();
       },
