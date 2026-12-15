@@ -29,7 +29,8 @@ const RewardSystem: React.FC<RewardSystemProps> = (props) => {
   const stopwatchTime = useSelector(RewardService, ({ context }) => context.stopwatchTime);
   const recordedStopwatchTime = useSelector(RewardService, ({ context }) => context.recordedStopwatchTime);
   const timerTime = useSelector(RewardService, ({ context }) => context.timerTime);
-  const factor = useSelector(RewardService, ({ context }) => context.factor);
+  const configuration = useSelector(RewardService, ({ context }) => context.configuration);
+  const factor = configuration.factor;
 
   const stopwatchMode = useSelector(RewardService, (state) => state.matches('stopwatch'));
   const stopwatchIdle = useSelector(RewardService, (state) => state.matches('stopwatch.idle'));
@@ -41,8 +42,8 @@ const RewardSystem: React.FC<RewardSystemProps> = (props) => {
   const timerRunning = useSelector(RewardService, (state) => state.matches('timer.running'));
 
   const configurationMode = useSelector(RewardService, (state) => state.matches('configuration'));
-  const linkedSessionId = useSelector(RewardService, ({ context }) => context.linkedSessionId);
-  const savedMilestones = useSelector(RewardService, ({ context }) => context.savedMilestones);
+  const linkedSessionId = configuration.charge.linkedSessionId;
+  const savedMilestones = configuration.charge.milestonesMs;
   const milestonesQueue = useSelector(RewardService, ({ context }) => context.milestonesQueue);
 
   const sessionsActors = useSelector(service, ({ context }) => context.sessions);
@@ -70,7 +71,10 @@ const RewardSystem: React.FC<RewardSystemProps> = (props) => {
       <RewardConfigurationModal
         open={configurationMode}
         onCancel={() => RewardService.send({ type: 'CLOSE_CONFIGURATION_MODAL' })}
-        onSubmit={({ session: linkedSessionId, milestones }: RewardConfigurationModalForm) => RewardService.send({ type: 'SAVE_CONFIGURATION', linkedSessionId, milestones })}
+        onSubmit={({ session, milestones, alert }: RewardConfigurationModalForm) => RewardService.send({
+          type: 'SAVE_CONFIGURATION',
+          configuration: { ...configuration, charge: { linkedSessionId: session, milestonesMs: milestones }, reward: { alert } },
+        })}
       />
       <Space>
         <Typography.Title level={2} style={{ margin: 0 }}>
