@@ -6,6 +6,7 @@ import highPitchAlarm from '../assets/high_pitch_alarm.mp3';
 import inhaleAlarm from '../assets/inhale.wav';
 import exhaleAlarm from '../assets/exhale.wav';
 import beepAlarm from '../assets/beep.mp3';
+import startupAlarm from '../assets/startup_beep.mp3';
 
 export const alarmNames = [
   'old_alarm',
@@ -16,6 +17,7 @@ export const alarmNames = [
   'inhale_alarm',
   'exhale_alarm',
   'beep_alarm',
+  'startup_alarm',
 ] as const;
 
 export type AlarmName = typeof alarmNames[number];
@@ -31,6 +33,7 @@ const alarmDictionary: Record<AlarmName, Sound> = {
   inhale_alarm: new Audio(inhaleAlarm),
   exhale_alarm: new Audio(exhaleAlarm),
   beep_alarm: new Audio(beepAlarm),
+  startup_alarm: new Audio(startupAlarm),
 }
 
 export const getAlarm = (s: AlarmName) => {
