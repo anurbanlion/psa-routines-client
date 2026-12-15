@@ -2,6 +2,8 @@ import { assign, createMachine } from 'xstate';
 import { getAlarm } from '../../services/alarmService';
 
 const GLOBAL_CONFIG_FACTOR = 'GLOBAL_CONFIG_FACTOR';
+const GLOBAL_CONFIG_LINKED_ID = 'GLOBAL_CONFIG_LINKED_ID';
+const GLOBAL_CONFIG_MILESTONES = 'GLOBAL_CONFIG_MILESTONES';
 
 function isMobileBrowser() {
   return /Mobi|Android/i.test(navigator.userAgent);
@@ -40,6 +42,9 @@ interface Context {
   timerGoalTime: number
   timerCommitedTime: number
   timerTime: number
+  linkedSessionId: string | undefined
+  savedMilestones: number[]
+  milestonesQueue: number[]
 }
 
 type Event =
@@ -49,7 +54,19 @@ type Event =
   | { type: 'START_TIMER' }
   | { type: 'PAUSE_TIMER' }
   | { type: 'RESET_TIMER' }
-  | { type: 'CHANGE_FACTOR'; dir: 'up' | 'down' };
+  | { type: 'CHANGE_FACTOR'; dir: 'up' | 'down' }
+  | { type: 'OPEN_CONFIGURATION_MODAL' }
+  | { type: 'CLOSE_CONFIGURATION_MODAL' }
+  | { type: 'SAVE_CONFIGURATION'; linkedSessionId: string | undefined; milestones: number[] };
+
+function readMilestones(): number[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(GLOBAL_CONFIG_MILESTONES) ?? '[]');
+    return Array.isArray(value) ? value.filter((n): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0).sort((a, b) => a - b) : [];
+  } catch {
+    return [];
+  }
+}
 
 /** @xstate-layout N4IgpgJg5mDOIC5QBcCWBbMBZAhgYwAtUA7MAOlmQHsAHAdx2ULNQgBswBiAZQBUBBAEq8A+nwDyABQDq-XgGEAEgG0ADAF1EoGlVio0VYlpAAPRAFoA7GQBMNgKwA2G6vsAWVTYCcTgMyWAGhAAT0QbRzcySzdfRwAOLy87AEZVVUdHAF9MoLRMXEISckpaBiYCMgAnAFdiYhIoTkl+AFVuAFExXilZBRUNYx09AyMkUwtrOOSvXzjVS2T3X1SfINCEZy8yR2nFx0tnGzjLe2zcjGx8IlIKanpGZhq6hs5Bdo7RCRk5JTVNMaG+lQhmMZgQbnsZC8rncTkc0NUbgWa0QsUcZHslmWEXSyX2yUsZxAeUuhRuJXu5SqtXqxEaJkojHIOAAZsgwJUABSpVQASk4JIK12KdzKjxpDT+g10QJBYzBdnRqi8iymqjiERsSJR4Oh2y8lksLkxaRsvi8RMFVyKt1KDwqNBw1VgkB4AmEXR6P36-20MpGoMQELIvlU5oSsRms0scR1WPR3mhXjicXsNhjXjclouQptFLFDqdLogr3e7U+3W+fSlAP9wNGoDB5mmNjIcQhSTSK0RbljISDCTI00N6Xjy3C2fy1vJovtZEdztdfCEol4AEksO1BDW-cN64HwY5fFF7F2bKkY6oCfYdWiMVjkr57Br7ElvJPScKyCTKtTnnSmlaDoRHXTdtwGWs9zlRtEAOZIoixexkkfHZoiPW94W2I4IixRJoi8CIP1zG4fz-Wl6UZdkyFZdkuR5fkrTJchSKecidxAQEA3lRBkxvfsEHCOIh2SFM3AcdJjgcIjp2Yi5f1Yl4GWQJlqLZDluTSBicxk785LIyVkl9Di62g8ZwXsSFn1fXxQycdU8J1AlIgst9eyONM4nTaSmN0zBfwXYs3RXECNy3djOP3biECmSFFWs9Je0zLwdSReDQ1TBI3GhBxH28r9SICpd3QrL1qwg3dZQbMzn3gzM7E7I94QSHUTRDZIzXPNNPENZI8rzWcqVYDhOCUfgADkAHFOgAMX4eRunAoyItMsEUNsWYny1fxTyfPj1mODEjiSY4VUzOYshyYltJ8gqi1dN4Pk9KtfnK4yoKqpsWzbCEUzTdrU2SONEhDJ8VRHXwkXfIliCoCA4GMRjhWld6D3MI4hPbV8XCvZVET2iwDtS9I7GJiFPD6mc7XKZHKtRrVVG+rGu1xtxex1BnPAScIIYIo8RMRAkKZFKnmCGsAaa4mCNnRR80mcdspnNdqdRcVsxPamJYSymMhdtSlxX-KAJciqWMiHUNPEzDJ4VVFq0gxVMVWQ5IIXTGzdfzOdCogY2VsQM3ZeJhXHxVHUTtsSxM1PcSDXhXWf19j7YMfBCn2Q2InPQ-j+e2ETUzcPEtWcK9470hS6UTg85mseF7Ah8IPF8I5Af47xIgh9wrxOaYIwu84pxuvTvcrqLq-1OuxJxJuphamYyDDTL1VE2YLWyTIgA */
 const rewardMachine = createMachine({
@@ -74,6 +91,9 @@ const rewardMachine = createMachine({
     timerGoalTime: 0,
     timerCommitedTime: 0,
     timerTime: 0,
+    linkedSessionId: localStorage.getItem(GLOBAL_CONFIG_LINKED_ID) ?? undefined,
+    savedMilestones: readMilestones(),
+    milestonesQueue: readMilestones(),
   },
 
   states: {
@@ -86,6 +106,7 @@ const rewardMachine = createMachine({
               actions: 'startStopwatch',
               target: 'running',
             },
+            OPEN_CONFIGURATION_MODAL: '#timeMachine.configuration',
 
             CHANGE_FACTOR: {
               target: "idle",
@@ -97,7 +118,7 @@ const rewardMachine = createMachine({
         running: {
           after: {
             100: {
-              actions: 'incrementStopwatch',
+              actions: ['incrementStopwatch', 'checkMilestones'],
               internal: false,
               target: '#timeMachine.stopwatch.running'
             },
@@ -177,6 +198,12 @@ const rewardMachine = createMachine({
           },
         }
       }
+    },
+    configuration: {
+      on: {
+        CLOSE_CONFIGURATION_MODAL: 'stopwatch.idle',
+        SAVE_CONFIGURATION: { target: 'stopwatch.idle', actions: 'saveConfiguration' },
+      },
     },
   },
 
@@ -262,7 +289,26 @@ const rewardMachine = createMachine({
       notifyUser: () => {
         getAlarm('high_pitch_alarm').play();
         mostrarNotificacion('Timer done', {});
-      }
+      },
+      saveConfiguration: assign((ctx, event) => {
+        if (event.type !== 'SAVE_CONFIGURATION') return ctx;
+        const milestones = [...event.milestones].sort((a, b) => a - b);
+        try {
+          if (event.linkedSessionId) localStorage.setItem(GLOBAL_CONFIG_LINKED_ID, event.linkedSessionId);
+          else localStorage.removeItem(GLOBAL_CONFIG_LINKED_ID);
+          localStorage.setItem(GLOBAL_CONFIG_MILESTONES, JSON.stringify(milestones));
+        } catch (error) { console.warn('Could not save reward configuration', error); }
+        return { linkedSessionId: event.linkedSessionId, savedMilestones: milestones,
+          milestonesQueue: milestones.filter((m) => m > ctx.recordedStopwatchTime) };
+      }),
+      checkMilestones: assign((ctx) => {
+        const queue = [...ctx.milestonesQueue];
+        while (queue.length && ctx.recordedStopwatchTime >= queue[0]) {
+          getAlarm('festive_bells').play();
+          queue.shift();
+        }
+        return { milestonesQueue: queue };
+      }),
     },
     guards: {
       isTimeLeft: (ctx) => ctx.timerTime > 0,
