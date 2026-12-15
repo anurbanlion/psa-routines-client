@@ -61,6 +61,8 @@ const SessionContentFooter: React.FC<SessionContentFooterProps> = (props) => {
 
   const { service } = useContext(GlobalServicesContext);
 
+  const sessionCRUDService = useSelector(service, ({ context }) => context.sessionCRUDMachine);
+
   const timers = useSelector(service, ({ context }) => context.timers);
 
   const timerRecordCRUDService = useSelector(service, ({ context }) => context.timerRecordCRUDMachine);
@@ -111,7 +113,12 @@ const SessionContentFooter: React.FC<SessionContentFooterProps> = (props) => {
         <Typography.Text>
           Restart when done:
         </Typography.Text>
-        <Switch checked={restartWhenDone} onClick={() => props.sessionActor.send({ type: 'TOGGLE_RESTART_WHEN_DONE' })} />
+        <Switch
+          checked={restartWhenDone}
+          onChange={(checked) => sessionCRUDService.send({
+            type: 'UPDATE', _id: props.session._id, doc: { restartWhenDone: checked },
+          })}
+        />
       </Space>
     </Row>
   );

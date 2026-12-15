@@ -74,7 +74,7 @@ export const sessionMachine = (
       totalGoal: 0,
       loop: 0,
       firstStart: true,
-      restartWhenDone: true,
+      restartWhenDone: session.restartWhenDone ?? true,
       sound: session.sound,
     },
     tsTypes: {} as import("./newSessionMachine.typegen").Typegen0,
@@ -276,6 +276,7 @@ export const sessionMachine = (
       // }),
       updateSession: assign({
         session: (_, event) => event.session,
+        restartWhenDone: (_, event) => event.session.restartWhenDone ?? true,
       }),
       enableFirstStart: assign({
         firstStart: (_) => true,

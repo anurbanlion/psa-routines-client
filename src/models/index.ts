@@ -36,4 +36,5 @@ export type Session = {
   timers: string[]
   //
   sound?: AlarmName
+  restartWhenDone?: boolean
 }
