@@ -1,9 +1,11 @@
 import React, { useContext, useEffect } from 'react';
-import { Form, Modal, Select, Tooltip, Typography, Space, Button, TimePicker } from 'antd';
+import { Form, Modal, Select, Tooltip, Typography, Space, Button, TimePicker, Switch, InputNumber, Divider, Row, Col } from 'antd';
 import { InfoCircleOutlined, MinusCircleOutlined, PlusOutlined } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
 import { useSelector } from '@xstate/react';
 import GlobalServicesContext from '../context/GlobalServicesContext';
+import { AlarmName, alarmNames, getAlarm } from '../services/alarmService';
+import { RewardSystemConfiguration } from '../machines/v2/rewardConfiguration';
 
 export const toDayjs = (milliseconds: number): Dayjs => dayjs().startOf('day')
   .hour(Math.floor(milliseconds / 3600000) % 24)
@@ -13,6 +15,7 @@ export const toDayjs = (milliseconds: number): Dayjs => dayjs().startOf('day')
 export type RewardConfigurationModalForm = {
   session: string | undefined
   milestones: number[]
+  alert: { enabled: boolean; intervalMs: number; sound: AlarmName }
 }
 
 type RewardConfigurationModalProps = {
@@ -30,23 +33,26 @@ const RewardConfigurationModal: React.FC<RewardConfigurationModalProps> = ({ ope
   const sessions = useSelector(SessionCRUDService, ({ context }) => context.docs);
 
   const RewardService = useSelector(service, ({ context }) => context.rewardActor);
-  const linkedSessionId = useSelector(RewardService, ({ context }) => context.linkedSessionId);
-
-  const savedMilestones = useSelector(RewardService, ({ context }) => context.savedMilestones);
+  const configuration = useSelector(RewardService, ({ context }) => context.configuration);
+  const linkedSessionId = configuration.charge.linkedSessionId;
+  const savedMilestones = configuration.charge.milestonesMs;
+  const alert = configuration.reward.alert;
   const milestones = Form.useWatch('milestones', form);
 
   useEffect(() => {
     if (open) form.setFieldsValue({
       session: linkedSessionId,
       milestones: savedMilestones.map(toDayjs),
+      alertEnabled: alert.enabled,
+      alertSeconds: alert.intervalMs / 1000,
+      alertSound: alert.sound,
     });
-  }, [form, open, linkedSessionId, savedMilestones]);
+  }, [form, open, linkedSessionId, savedMilestones, alert]);
 
 
   const handleSubmit = () => {
     form.validateFields()
       .then((values) => {
-        form.resetFields();
         const newMilestones: number[] = (values.milestones ?? [])
           .filter((milestone: Dayjs) => milestone !== undefined && milestone !== null)
           .map((milestone: Dayjs) => {
@@ -59,9 +65,10 @@ const RewardConfigurationModal: React.FC<RewardConfigurationModalProps> = ({ ope
           milestones: newMilestones.map((milestone) => toDayjs(milestone))
         });
 
-        const updatedValues = {
-          ...values,
+        const updatedValues: RewardConfigurationModalForm = {
+          session: values.session,
           milestones: newMilestones,
+          alert: { enabled: values.alertEnabled, intervalMs: Math.round(values.alertSeconds * 1000), sound: values.alertSound },
         };
 
         onSubmit(updatedValues);
@@ -86,9 +93,13 @@ const RewardConfigurationModal: React.FC<RewardConfigurationModalProps> = ({ ope
         layout="vertical"
         initialValues={{
           session: linkedSessionId,
-          milestones: savedMilestones.map((milestone) => toDayjs(milestone))
+          milestones: savedMilestones.map((milestone) => toDayjs(milestone)),
+          alertEnabled: alert.enabled,
+          alertSeconds: alert.intervalMs / 1000,
+          alertSound: alert.sound
         }}
       >
+        <Divider orientation="left" plain>Charge</Divider>
         <Form.Item
           name="session"
           label={(
@@ -161,6 +172,30 @@ const RewardConfigurationModal: React.FC<RewardConfigurationModalProps> = ({ ope
             </>
           )}
         </Form.List>
+        <Divider orientation="left" plain>Reward</Divider>
+        <Row gutter={16} align="middle">
+          <Col>
+            <Form.Item name="alertEnabled" label="Enable reward alert" valuePropName="checked">
+              <Switch />
+            </Form.Item>
+          </Col>
+          <Col flex="auto">
+            <Form.Item name="alertSeconds" label="Every (seconds of earned reward)" rules={[{ required: true, type: 'number', min: 1 }]}>
+              <InputNumber min={1} />
+            </Form.Item>
+          </Col>
+        </Row>
+        <Form.Item label="Alert sound" required>
+          <Space>
+            <Form.Item name="alertSound" noStyle rules={[{ required: true }]}>
+              <Select style={{ minWidth: 150 }} options={alarmNames.map((name) => ({ value: name, label: name }))} />
+            </Form.Item>
+            <Button onClick={() => {
+              const sound = form.getFieldValue('alertSound') as RewardSystemConfiguration['reward']['alert']['sound'];
+              if (sound) { const audio = getAlarm(sound); audio.currentTime = 0; void audio.play().catch(() => {}); }
+            }}>Preview</Button>
+          </Space>
+        </Form.Item>
       </Form>
     </Modal >
   );
