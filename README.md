@@ -4,6 +4,11 @@ This project was bootstrapped with [Create React App](https://github.com/faceboo
 
 ## Available Scripts
 
+Run `npm run storybook` to open the component catalog at <http://localhost:6006>.
+Run `npm run build-storybook` to build the static catalog.
+Each new component lives in its own directory under `src/components/atoms`,
+`src/components/molecules`, or `src/components/organisms`, with its story alongside it.
+
 In the project directory, you can run:
 
 ### `npm start`

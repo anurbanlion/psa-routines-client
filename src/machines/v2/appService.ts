@@ -1,4 +1,4 @@
-import { ActorRefFrom, assign, createMachine, send, spawn } from "xstate";
+import { ActorRefFrom, assign, createMachine, send, sendParent, spawn } from "xstate";
 import { pure } from 'xstate/lib/actions';
 import { Timer, TimerRecord, Session } from '../../models';
 import { TimerEvent, TimerMachine, TimerToParentEvent, timerMachine } from './newTimerMachine';
@@ -6,6 +6,20 @@ import { SessionEvent, SessionMachine, sessionMachine, SessionToParentEvent } fr
 import { CRUDToParentEvent, createCRUDMachine } from '../../lib/CRUDMachineV3';
 import { sortByIndex } from "../../utils";
 import rewardMachine from "./rewardMachine";
+import { rewardLoggerMachine, RewardLoggerEvent, RewardPhaseChanged } from './rewardLoggerMachine';
+
+const rewardWithPhaseReporting = rewardMachine.withConfig({
+  actions: {
+    reportChargeStarted: sendParent((): RewardPhaseChanged => ({ type: 'PHASE_CHANGED', phase: 'charge', at: Date.now() })),
+    reportRewardStarted: sendParent((): RewardPhaseChanged => ({ type: 'PHASE_CHANGED', phase: 'reward', at: Date.now() })),
+    reportDeadTime: sendParent((): RewardPhaseChanged => ({ type: 'PHASE_CHANGED', phase: 'deadTime', at: Date.now() })),
+    reportRewardFinished: sendParent((context): RewardPhaseChanged => ({
+      type: 'PHASE_CHANGED',
+      phase: 'deadTime',
+      at: context.timerStartTime + context.timerGoalTime - context.timerCommitedTime,
+    })),
+  },
+});
 
 export const TimerCRUDMachine = createCRUDMachine<Timer>('timersv2', 'local')
 export type TimerCRUDStateMachine = typeof TimerCRUDMachine;
@@ -16,6 +30,7 @@ export type TimerRecordCRUDStateMachine = typeof TimerRecordCRUDMachine;
 
 export type AppServiceContext = {
   rewardActor: ActorRefFrom<typeof rewardMachine>
+  rewardLoggerActor: ActorRefFrom<typeof rewardLoggerMachine>
   timerCRUDMachine: ActorRefFrom<TimerCRUDStateMachine>
   sessionCRUDMachine: ActorRefFrom<SessionCRUDStateMachine>
   timerRecordCRUDMachine: ActorRefFrom<TimerRecordCRUDStateMachine>,
@@ -26,6 +41,7 @@ export type AppServiceContext = {
 export type AppServiceEvent =
   | SessionToParentEvent
   | TimerToParentEvent
+  | Exclude<RewardLoggerEvent, { type: 'PHASE_STARTED' }>
   | CRUDToParentEvent<Session | Timer>
 
 export const AppService =
@@ -33,6 +49,7 @@ export const AppService =
   createMachine({
     context: {
       rewardActor: {} as ActorRefFrom<typeof rewardMachine>,
+      rewardLoggerActor: {} as ActorRefFrom<typeof rewardLoggerMachine>,
       timerCRUDMachine: {} as ActorRefFrom<typeof TimerCRUDMachine>,
       sessionCRUDMachine: {} as ActorRefFrom<typeof SessionCRUDMachine>,
       timerRecordCRUDMachine: {} as ActorRefFrom<typeof TimerRecordCRUDMachine>,
@@ -60,6 +77,8 @@ export const AppService =
 
       idle: {
         on: {
+          PHASE_CHANGED: { actions: 'routeLoggerEvent' },
+          STOP_LOGGER: { actions: 'routeLoggerEvent' },
           // FROM CRUD ACTOR
           FROM_CRUD_READ: [{
             target: "idle",
@@ -96,6 +115,13 @@ export const AppService =
     initial: "spawnCRUDMachines"
   }, {
     actions: {
+      routeLoggerEvent: send((context, event): RewardLoggerEvent => {
+        if (event.type === 'PHASE_CHANGED' && event.phase === 'charge' &&
+          context.rewardLoggerActor.getSnapshot()?.matches('inactive')) {
+          return { ...event, type: 'PHASE_STARTED' };
+        }
+        return event;
+      }, { to: (context) => context.rewardLoggerActor }),
       sendStartEventToTimer: pure((ctx, event) => {
         const timerActor = ctx.timers.find((actor) => actor.id === event.timerId);
         if (!timerActor) return undefined;
@@ -112,7 +138,8 @@ export const AppService =
         return send({ type: 'TIMER_FINISHED' } as SessionEvent, { to: sessionActor });
       }),
       spawnCRUDMachines: assign({
-        rewardActor: (_) => spawn(rewardMachine, 'reward'),
+        rewardActor: (_) => spawn(rewardWithPhaseReporting, 'reward'),
+        rewardLoggerActor: (_) => spawn(rewardLoggerMachine, 'reward-logger'),
         sessionCRUDMachine: (_) => spawn(SessionCRUDMachine, 'session-CRUD'),
         timerCRUDMachine: (_) => spawn(TimerCRUDMachine, 'timer-CRUD'),
         timerRecordCRUDMachine: (_) => spawn(TimerRecordCRUDMachine, 'timer-record-CRUD'),

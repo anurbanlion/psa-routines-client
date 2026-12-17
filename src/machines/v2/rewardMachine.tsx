@@ -94,7 +94,7 @@ const rewardMachine = createMachine({
         idle: {
           on: {
             START_STOPWATCH: {
-              actions: 'startStopwatch',
+              actions: ['startStopwatch', 'reportChargeStarted'],
               target: 'running',
             },
             OPEN_CONFIGURATION_MODAL: '#timeMachine.configuration',
@@ -117,11 +117,11 @@ const rewardMachine = createMachine({
           on: {
             PAUSE_STOPWATCH: {
               target: 'paused',
-              actions: "pauseStopwatch"
+              actions: ['pauseStopwatch', 'reportDeadTime']
             },
             RESET_STOPWATCH: {
               target: 'idle',
-              actions: 'resetStopwatch',
+              actions: ['resetStopwatch', 'reportDeadTime'],
             },
           },
         },
@@ -129,7 +129,7 @@ const rewardMachine = createMachine({
           on: {
             START_STOPWATCH: {
               target: 'running',
-              actions: "startStopwatch"
+              actions: ['startStopwatch', 'reportChargeStarted']
             },
 
             RESET_STOPWATCH: {
@@ -139,7 +139,7 @@ const rewardMachine = createMachine({
 
             START_TIMER: {
               target: "#timeMachine.timer.running",
-              actions: "startTimerFromStopwatch"
+              actions: ['startTimerFromStopwatch', 'reportRewardStarted']
             }
           },
         },
@@ -158,14 +158,14 @@ const rewardMachine = createMachine({
               },
               {
                 target: "#timeMachine.stopwatch.idle",
-                actions: ["resetStopwatchAndTimer", "notifyUser"]
+                actions: ['reportRewardFinished', 'resetStopwatchAndTimer', 'notifyUser']
               },
             ],
           },
           on: {
             PAUSE_TIMER: {
               target: 'paused',
-              actions: "pauseTimer"
+              actions: ['pauseTimer', 'reportDeadTime']
             }
           },
         },
@@ -174,12 +174,12 @@ const rewardMachine = createMachine({
           on: {
             START_TIMER: {
               target: 'running',
-              actions: "startTimer"
+              actions: ['startTimer', 'reportRewardStarted']
             },
 
             START_STOPWATCH: {
               target: "#timeMachine.stopwatch.running",
-              actions: "startStopwatchFromTimer"
+              actions: ['startStopwatchFromTimer', 'reportChargeStarted']
             },
 
             RESET_STOPWATCH: {
@@ -202,6 +202,10 @@ const rewardMachine = createMachine({
 },
   {
     actions: {
+      reportChargeStarted: () => {},
+      reportRewardStarted: () => {},
+      reportDeadTime: () => {},
+      reportRewardFinished: () => {},
       startStopwatch: assign({
         stopwatchStartTime: (_) => Date.now(),
       }),
@@ -312,7 +316,7 @@ const rewardMachine = createMachine({
       }),
     },
     guards: {
-      isTimeLeft: (ctx) => ctx.timerTime > 0,
+      isTimeLeft: (ctx) => Date.now() - ctx.timerStartTime + ctx.timerCommitedTime < ctx.timerGoalTime,
     },
   });
 

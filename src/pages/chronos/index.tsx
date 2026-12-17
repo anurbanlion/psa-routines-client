@@ -1,4 +1,4 @@
-import React, { useContext } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { useSelector } from '@xstate/react';
 import {
   Button, Card, Col, Divider, Row, Space, Steps, Typography
@@ -6,6 +6,26 @@ import {
 import GlobalServicesContext from '../../context/GlobalServicesContext';
 import { DownOutlined, RollbackOutlined, SettingOutlined, UpOutlined } from '@ant-design/icons';
 import RewardConfigurationModal, { RewardConfigurationModalForm, toDayjs } from '../../components/RewardConfigurationModal';
+import { RewardLoggerWidget } from '../../components/organisms/RewardLoggerWidget/RewardLoggerWidget';
+import { rewardLoggerTotals } from '../../machines/v2/rewardLoggerMachine';
+
+function ConnectedRewardLoggerWidget() {
+  const { service } = useContext(GlobalServicesContext);
+  const actor = useSelector(service, ({ context }) => context.rewardLoggerActor);
+  const state = useSelector(actor, (snapshot) => snapshot);
+  const active = state.matches('active');
+  const [, setNow] = useState(Date.now);
+
+  useEffect(() => {
+    if (!active) return;
+    const tick = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(tick);
+  }, [active]);
+
+  const { charge, reward, deadTime } = rewardLoggerTotals(state.context, Date.now());
+  return <RewardLoggerWidget active={active} chargeMs={charge} rewardMs={reward} deadTimeMs={deadTime}
+    onStop={() => service.send({ type: 'STOP_LOGGER', at: Date.now() })} />;
+}
 
 function formatMilliseconds(milliseconds: number) {
   const hours = Math.floor(milliseconds / (1000 * 60 * 60));
@@ -27,7 +47,6 @@ const RewardSystem: React.FC<RewardSystemProps> = (props) => {
   const RewardService = useSelector(service, ({ context }) => context.rewardActor);
 
   const stopwatchTime = useSelector(RewardService, ({ context }) => context.stopwatchTime);
-  const recordedStopwatchTime = useSelector(RewardService, ({ context }) => context.recordedStopwatchTime);
   const timerTime = useSelector(RewardService, ({ context }) => context.timerTime);
   const configuration = useSelector(RewardService, ({ context }) => context.configuration);
   const factor = configuration.factor;
@@ -107,9 +126,6 @@ const RewardSystem: React.FC<RewardSystemProps> = (props) => {
           <Card title="Charge">
             <Col span={24}>
               <Typography.Title level={2}>{formatMilliseconds(stopwatchTime)}</Typography.Title>
-              <Typography.Paragraph>
-                {`Accumulated: ${formatMilliseconds(recordedStopwatchTime)}`}
-              </Typography.Paragraph>
             </Col>
             <Col span={24}>
               <Button
@@ -149,6 +165,9 @@ const RewardSystem: React.FC<RewardSystemProps> = (props) => {
               </Button>
             </Col>
           </Card>
+        </Col>
+        <Col span={24}>
+          <ConnectedRewardLoggerWidget />
         </Col>
         {savedMilestones.length > 0 && (
           <Col span={12} xs={24} sm={24} md={12} lg={12}>
