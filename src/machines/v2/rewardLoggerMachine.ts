@@ -1,5 +1,6 @@
 import { ActorRefFrom, assign, createMachine, send, spawn } from 'xstate';
 import { stop } from 'xstate/lib/actions';
+import { v4 as uuid } from 'uuid';
 import { stopwatchElapsedMs, stopwatchMachine } from './stopwatchMachine';
 
 export type RewardPhase = 'charge' | 'reward' | 'deadTime';
@@ -18,12 +19,19 @@ type StopwatchActor = ActorRefFrom<typeof stopwatchMachine>;
 const switchPhase = ['commitPhaseTime', 'disposePhaseStopwatch', 'updatePhase', 'spawnPhaseStopwatch', 'startPhaseStopwatch'];
 
 type RewardLoggerContext = {
+  runId: string | null;
   startedAt: number | null;
   phase: RewardPhase | null;
   totals: PhaseTotals;
+  totalElapsedMs: number;
   globalStopwatch: StopwatchActor | null;
   phaseStopwatch: StopwatchActor | null;
 };
+
+export function rewardLoggerElapsedMs(context: RewardLoggerContext, at: number): number {
+  const stopwatch = context.globalStopwatch?.getSnapshot();
+  return stopwatch ? stopwatchElapsedMs(stopwatch.context, at) : context.totalElapsedMs;
+}
 
 export function rewardLoggerTotals(context: RewardLoggerContext, at: number): PhaseTotals {
   const { phase, phaseStopwatch, totals } = context;
@@ -38,7 +46,7 @@ export const rewardLoggerMachine = createMachine({
   predictableActionArguments: true,
   preserveActionOrder: true,
   schema: { context: {} as RewardLoggerContext, events: {} as RewardLoggerEvent },
-  context: { startedAt: null, phase: null, totals: emptyTotals, globalStopwatch: null, phaseStopwatch: null },
+  context: { runId: null, startedAt: null, phase: null, totals: emptyTotals, totalElapsedMs: 0, globalStopwatch: null, phaseStopwatch: null },
   initial: 'inactive',
   states: {
     inactive: {
@@ -49,7 +57,7 @@ export const rewardLoggerMachine = createMachine({
       on: {
         STOP_LOGGER: {
           target: 'inactive',
-          actions: ['commitPhaseTime', 'disposeGlobalStopwatch', 'disposePhaseStopwatch', 'clearActiveRun'],
+          actions: ['commitPhaseTime', 'commitTotalTime', 'disposeGlobalStopwatch', 'disposePhaseStopwatch', 'clearActiveRun'],
         },
       },
       states: {
@@ -74,8 +82,10 @@ export const rewardLoggerMachine = createMachine({
 }, {
   actions: {
     initializeRun: assign<RewardLoggerContext, RewardLoggerEvent>((_, event) => ({
+      runId: uuid(),
       startedAt: event.at,
       totals: emptyTotals,
+      totalElapsedMs: 0,
       globalStopwatch: spawn(stopwatchMachine, 'logger-global-stopwatch'),
     })),
     spawnPhaseStopwatch: assign<RewardLoggerContext, RewardLoggerEvent>({
@@ -92,6 +102,9 @@ export const rewardLoggerMachine = createMachine({
     }),
     commitPhaseTime: assign<RewardLoggerContext, RewardLoggerEvent>({
       totals: (context, event) => rewardLoggerTotals(context, event.at),
+    }),
+    commitTotalTime: assign<RewardLoggerContext, RewardLoggerEvent>({
+      totalElapsedMs: (context, event) => rewardLoggerElapsedMs(context, event.at),
     }),
     disposeGlobalStopwatch: stop('logger-global-stopwatch'),
     disposePhaseStopwatch: stop((context: RewardLoggerContext) => context.phaseStopwatch!.id),

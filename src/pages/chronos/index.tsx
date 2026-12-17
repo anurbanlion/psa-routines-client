@@ -1,13 +1,16 @@
 import React, { useContext, useEffect, useState } from 'react';
 import { useSelector } from '@xstate/react';
 import {
-  Button, Card, Col, Divider, Row, Space, Steps, Typography
+  Alert, Button, Card, Col, Divider, Row, Space, Steps, Typography
 } from 'antd';
 import GlobalServicesContext from '../../context/GlobalServicesContext';
 import { DownOutlined, RollbackOutlined, SettingOutlined, UpOutlined } from '@ant-design/icons';
 import RewardConfigurationModal, { RewardConfigurationModalForm, toDayjs } from '../../components/RewardConfigurationModal';
 import { RewardLoggerWidget } from '../../components/organisms/RewardLoggerWidget/RewardLoggerWidget';
-import { rewardLoggerTotals } from '../../machines/v2/rewardLoggerMachine';
+import { rewardLoggerElapsedMs, rewardLoggerTotals } from '../../machines/v2/rewardLoggerMachine';
+import { LoggerHistory } from '../../components/organisms/LoggerHistory/LoggerHistory';
+import { readRewardLoggerHistory, saveRewardLoggerEntry } from '../../services/rewardLoggerHistory';
+import type { RewardLoggerEntry } from '../../services/rewardLoggerHistory';
 
 function ConnectedRewardLoggerWidget() {
   const { service } = useContext(GlobalServicesContext);
@@ -15,6 +18,16 @@ function ConnectedRewardLoggerWidget() {
   const state = useSelector(actor, (snapshot) => snapshot);
   const active = state.matches('active');
   const [, setNow] = useState(Date.now);
+  const [history, setHistory] = useState<RewardLoggerEntry[]>([]);
+  const [historyError, setHistoryError] = useState('');
+
+  useEffect(() => {
+    try {
+      setHistory(readRewardLoggerHistory());
+    } catch {
+      setHistoryError('Could not load logger history.');
+    }
+  }, []);
 
   useEffect(() => {
     if (!active) return;
@@ -22,9 +35,38 @@ function ConnectedRewardLoggerWidget() {
     return () => window.clearInterval(tick);
   }, [active]);
 
-  const { charge, reward, deadTime } = rewardLoggerTotals(state.context, Date.now());
-  return <RewardLoggerWidget active={active} chargeMs={charge} rewardMs={reward} deadTimeMs={deadTime}
-    onStop={() => service.send({ type: 'STOP_LOGGER', at: Date.now() })} />;
+  const now = Date.now();
+  const { charge, reward, deadTime } = rewardLoggerTotals(state.context, now);
+  const totalElapsedMs = rewardLoggerElapsedMs(state.context, now);
+  const { runId } = state.context;
+  const canSave = !active && runId !== null && !history.some(entry => entry.id === runId);
+
+  const saveLogger = () => {
+    if (!canSave || runId === null) return;
+    try {
+      setHistory(saveRewardLoggerEntry({
+        id: runId,
+        savedAt: Date.now(),
+        totalElapsedMs,
+        chargeMs: charge,
+        rewardMs: reward,
+        deadTimeMs: deadTime,
+      }));
+      setHistoryError('');
+    } catch {
+      setHistoryError('Could not save this log. You can try again.');
+    }
+  };
+
+  return (
+    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+      <RewardLoggerWidget active={active} chargeMs={charge} rewardMs={reward} deadTimeMs={deadTime}
+        totalElapsedMs={totalElapsedMs} canSave={canSave} onSave={saveLogger}
+        onStop={() => service.send({ type: 'STOP_LOGGER', at: Date.now() })} />
+      {historyError && <Alert type="error" message={historyError} />}
+      <LoggerHistory entries={history} />
+    </Space>
+  );
 }
 
 function formatMilliseconds(milliseconds: number) {
