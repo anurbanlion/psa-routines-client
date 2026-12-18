@@ -19,7 +19,7 @@ export function RewardLoggerWidget({ active, totalElapsedMs, chargeMs, rewardMs,
       <Card title="Reward System Logger">
         <Space direction="vertical" size="middle">
           <LoggerControls active={active} totalElapsedMs={totalElapsedMs} onStop={onStop} canSave={canSave} onSave={onSave} />
-          <LoggerPhaseTotals chargeMs={chargeMs} rewardMs={rewardMs} deadTimeMs={deadTimeMs} />
+          <LoggerPhaseTotals chargeMs={chargeMs} rewardMs={rewardMs} deadTimeMs={deadTimeMs} stacked />
         </Space>
       </Card>
     </section>

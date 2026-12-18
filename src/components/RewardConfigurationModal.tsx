@@ -13,6 +13,7 @@ export const toDayjs = (milliseconds: number): Dayjs => dayjs().startOf('day')
   .second(Math.floor(milliseconds / 1000) % 60);
 
 export type RewardConfigurationModalForm = {
+  alignRight: boolean
   session: string | undefined
   milestones: number[]
   alert: { enabled: boolean; intervalMs: number; sound: AlarmName }
@@ -20,11 +21,12 @@ export type RewardConfigurationModalForm = {
 
 type RewardConfigurationModalProps = {
   open: boolean;
+  alignRight: boolean;
   onSubmit: (values: RewardConfigurationModalForm) => void;
   onCancel: () => void;
 };
 
-const RewardConfigurationModal: React.FC<RewardConfigurationModalProps> = ({ open, onSubmit, onCancel }) => {
+const RewardConfigurationModal: React.FC<RewardConfigurationModalProps> = ({ open, alignRight, onSubmit, onCancel }) => {
   const { service } = useContext(GlobalServicesContext);
 
   const [form] = Form.useForm();
@@ -41,13 +43,14 @@ const RewardConfigurationModal: React.FC<RewardConfigurationModalProps> = ({ ope
 
   useEffect(() => {
     if (open) form.setFieldsValue({
+      alignRight,
       session: linkedSessionId,
       milestones: savedMilestones.map(toDayjs),
       alertEnabled: alert.enabled,
       alertSeconds: alert.intervalMs / 1000,
       alertSound: alert.sound,
     });
-  }, [form, open, linkedSessionId, savedMilestones, alert]);
+  }, [form, open, alignRight, linkedSessionId, savedMilestones, alert]);
 
 
   const handleSubmit = () => {
@@ -66,6 +69,7 @@ const RewardConfigurationModal: React.FC<RewardConfigurationModalProps> = ({ ope
         });
 
         const updatedValues: RewardConfigurationModalForm = {
+          alignRight: values.alignRight === true,
           session: values.session,
           milestones: newMilestones,
           alert: { enabled: values.alertEnabled, intervalMs: Math.round(values.alertSeconds * 1000), sound: values.alertSound },
@@ -92,6 +96,7 @@ const RewardConfigurationModal: React.FC<RewardConfigurationModalProps> = ({ ope
         form={form}
         layout="vertical"
         initialValues={{
+          alignRight,
           session: linkedSessionId,
           milestones: savedMilestones.map((milestone) => toDayjs(milestone)),
           alertEnabled: alert.enabled,
@@ -99,6 +104,10 @@ const RewardConfigurationModal: React.FC<RewardConfigurationModalProps> = ({ ope
           alertSound: alert.sound
         }}
       >
+        <Divider orientation="left" plain>Appearance</Divider>
+        <Form.Item name="alignRight" label="Align Reward System to the right" valuePropName="checked">
+          <Switch aria-label="Align Reward System to the right" />
+        </Form.Item>
         <Divider orientation="left" plain>Charge</Divider>
         <Form.Item
           name="session"

@@ -11,6 +11,17 @@ import { rewardLoggerElapsedMs, rewardLoggerTotals } from '../../machines/v2/rew
 import { LoggerHistory } from '../../components/organisms/LoggerHistory/LoggerHistory';
 import { readRewardLoggerHistory, saveRewardLoggerEntry } from '../../services/rewardLoggerHistory';
 import type { RewardLoggerEntry } from '../../services/rewardLoggerHistory';
+import './rewardSystem.css';
+
+const alignmentStorageKey = 'psa.rewardSystem.alignRight';
+
+function readRightAlignment(): boolean {
+  try {
+    return localStorage.getItem(alignmentStorageKey) === 'true';
+  } catch {
+    return false;
+  }
+}
 
 function ConnectedRewardLoggerWidget() {
   const { service } = useContext(GlobalServicesContext);
@@ -85,6 +96,7 @@ type RewardSystemProps = {
 
 const RewardSystem: React.FC<RewardSystemProps> = (props) => {
   const { service } = useContext(GlobalServicesContext);
+  const [alignRight, setAlignRight] = useState(readRightAlignment);
 
   const RewardService = useSelector(service, ({ context }) => context.rewardActor);
 
@@ -128,14 +140,23 @@ const RewardSystem: React.FC<RewardSystemProps> = (props) => {
   }
 
   return (
-    <>
+    <section aria-label="Reward System" className={alignRight ? 'reward-system--align-right' : undefined}>
       <RewardConfigurationModal
         open={configurationMode}
+        alignRight={alignRight}
         onCancel={() => RewardService.send({ type: 'CLOSE_CONFIGURATION_MODAL' })}
-        onSubmit={({ session, milestones, alert }: RewardConfigurationModalForm) => RewardService.send({
-          type: 'SAVE_CONFIGURATION',
-          configuration: { ...configuration, charge: { linkedSessionId: session, milestonesMs: milestones }, reward: { alert } },
-        })}
+        onSubmit={({ session, milestones, alert, alignRight: nextAlignment }: RewardConfigurationModalForm) => {
+          setAlignRight(nextAlignment);
+          try {
+            localStorage.setItem(alignmentStorageKey, String(nextAlignment));
+          } catch {
+            // Keep the preference for this session when browser storage is unavailable.
+          }
+          RewardService.send({
+            type: 'SAVE_CONFIGURATION',
+            configuration: { ...configuration, charge: { linkedSessionId: session, milestonesMs: milestones }, reward: { alert } },
+          });
+        }}
       />
       <Space>
         <Typography.Title level={2} style={{ margin: 0 }}>
@@ -212,7 +233,7 @@ const RewardSystem: React.FC<RewardSystemProps> = (props) => {
           <ConnectedRewardLoggerWidget />
         </Col>
         {savedMilestones.length > 0 && (
-          <Col span={12} xs={24} sm={24} md={12} lg={12}>
+          <Col className="reward-system__milestones" span={12} xs={24} sm={24} md={12} lg={12}>
             <Card>
               <Steps
                 direction="vertical"
@@ -233,7 +254,7 @@ const RewardSystem: React.FC<RewardSystemProps> = (props) => {
           </Col>
         )}
       </Row>
-    </>
+    </section>
   );
 };
 
