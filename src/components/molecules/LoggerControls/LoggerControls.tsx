@@ -14,11 +14,15 @@ type LoggerControlsProps = {
 
 export function LoggerControls({ active, totalElapsedMs, onStop, canSave, onSave }: LoggerControlsProps) {
   return (
-    <Space wrap size="large">
-      <LoggerStatus active={active} />
-      <Typography.Text strong>Total <ElapsedDuration milliseconds={totalElapsedMs} /></Typography.Text>
-      <StopLoggerButton disabled={!active} onStop={onStop} />
-      <SaveLoggerButton disabled={!canSave} onSave={onSave} />
+    <Space direction="vertical" align="start" size="small">
+      <Space wrap>
+        <LoggerStatus active={active} />
+        <Typography.Text strong>Total <ElapsedDuration milliseconds={totalElapsedMs} /></Typography.Text>
+      </Space>
+      <Space wrap>
+        <StopLoggerButton disabled={!active} onStop={onStop} />
+        <SaveLoggerButton disabled={!canSave} onSave={onSave} />
+      </Space>
     </Space>
   );
 }

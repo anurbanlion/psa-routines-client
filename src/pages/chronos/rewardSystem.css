@@ -1,0 +1,28 @@
+.reward-system--align-right {
+  text-align: right;
+}
+
+.reward-system--align-right .ant-card-head-title,
+.reward-system--align-right .ant-steps-item-content {
+  text-align: right;
+}
+
+.reward-system--align-right .ant-card-body .ant-space-horizontal,
+.reward-system--align-right .ant-list-item {
+  justify-content: flex-end;
+}
+
+.reward-system--align-right .ant-card-body .ant-space-vertical {
+  align-items: flex-end;
+}
+
+.reward-system--align-right .reward-system__milestones {
+  margin-left: auto;
+}
+
+@media (min-width: 992px) {
+  .reward-system--align-right {
+    width: min(56rem, 65%);
+    margin-left: auto;
+  }
+}
